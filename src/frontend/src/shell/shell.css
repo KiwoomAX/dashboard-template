@@ -829,15 +829,17 @@ html::-webkit-scrollbar-thumb {
 }
 
 /* ── 모션 줄이기 ───────────────────────────────────────────────
-   운영체제에서 「동작 줄이기」를 켠 사람에게는 전환과 애니메이션을 끈다. 어지럼증이 있는
-   사람을 위한 설정이다. 셸이 여기 한 번 적어 두므로 내용 구획이 전환을 더해도 함께 걸린다. */
+   운영체제에서 "동작 줄이기"를 켠 사람에게는 위치와 크기가 움직이는 전환과 애니메이션을 없앤다.
+   어지럼증이 있는 사람을 위한 설정이다. 색과 투명도 변화는 상태가 바뀌었다는 표시라 짧게 남긴다.
+   셸이 여기 한 번 적어 두므로 내용 구획이 전환을 더해도 함께 적용된다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    transition-property: color, background-color, border-color, outline-color, opacity, fill, stroke !important;
+    transition-duration: .12s !important;
     scroll-behavior: auto !important;
   }
 }
