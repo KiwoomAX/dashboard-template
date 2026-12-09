@@ -4,6 +4,7 @@ import DashboardLayout from './DashboardLayout';
 import { useAlertCount } from './Drawer/Drawer';
 import { SIDE_KEY } from './prefs';
 import { renderShell } from './testing';
+import { Modal } from './ui';
 
 const StatusPage = () => <DashboardLayout title="경영 현황" />;
 const KpiPage = () => <DashboardLayout title="실적 · KPI 관리" />;
@@ -81,6 +82,44 @@ test('Esc 로 닫고 종으로 초점을 돌려준다', () => {
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(container.querySelector('.shell')).not.toHaveAttribute('data-side');
   expect(bell).toHaveFocus();
+});
+
+test('알림 서랍과 팝오버가 함께 열려 있으면 Esc 한 번에 팝오버만 닫힌다', () => {
+  const { container } = renderShell({
+    path: '/status',
+    menu,
+    alerts: FourAlerts,
+    config: { org: '경영전략본부', others: [{ name: '주식운용본부', url: 'https://stock.example' }] },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '알림' }));
+  fireEvent.click(screen.getByRole('button', { name: /경영전략본부/ }));
+  expect(container.querySelector('.org-pop')).toHaveClass('is-open');
+
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(container.querySelector('.org-pop')).not.toHaveClass('is-open');
+  expect(container.querySelector('.shell')).toHaveAttribute('data-side', 'open');
+
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(container.querySelector('.shell')).not.toHaveAttribute('data-side');
+});
+
+test('대화상자 안에서 누른 Esc 는 알림 서랍을 닫지 않는다', () => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  const DialogPage = () => (
+    <DashboardLayout title="경영 현황">
+      <Modal open onClose={() => {}} title="확인">본문</Modal>
+    </DashboardLayout>
+  );
+  const { container } = renderShell({
+    path: '/status',
+    menu: [{ name: '경영 현황', path: '/status', page: DialogPage }],
+    alerts: FourAlerts,
+  });
+  fireEvent.click(screen.getByRole('button', { name: '알림' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: '닫기' }), { key: 'Escape' });
+  expect(container.querySelector('.shell')).toHaveAttribute('data-side', 'open');
 });
 
 test('다른 페이지로 옮겨도 열린 채로 있고, 알림 내용을 다시 그리지 않는다', () => {
