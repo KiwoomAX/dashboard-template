@@ -38,6 +38,9 @@ html::-webkit-scrollbar-thumb {
     color: var(--text-primary);
     /* 금액과 비율의 자릿수를 맞춘다. 화면마다 적지 않아도 표와 지표가 저절로 맞는다 */
     font-variant-numeric: tabular-nums;
+    /* 한글을 낱말 단위로 줄바꿈한다. 칸보다 긴 낱말만 중간에서 끊는다 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
     font-size: 14px;
     line-height: var(--lead-relaxed);
     transition: background var(--t-fast), color var(--t-fast);
