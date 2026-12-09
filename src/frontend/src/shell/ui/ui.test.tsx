@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Button, Card, Input, Modal } from './index';
+import { Button, Card, Input, Loading, Modal, Skeleton } from './index';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -70,5 +70,17 @@ describe('공용 컴포넌트', () => {
     rerender(<Modal open={false} onClose={onClose} title="확인">본문</Modal>);
     fireEvent(dialog, new Event('close'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it('Loading 은 무엇을 불러오는지 알리고 Skeleton 은 화면 읽기에서 빠진다', () => {
+    const { container } = render(
+      <Loading note="운용 현황을 불러오는 중입니다">
+        <Skeleton width={120} height={20} />
+      </Loading>,
+    );
+    expect(screen.getByRole('status').textContent).toBe('운용 현황을 불러오는 중입니다');
+    expect(container.querySelector('.kw-loading')?.getAttribute('aria-busy')).toBe('true');
+    const bar = container.querySelector('.kw-skeleton') as HTMLElement;
+    expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(bar.style.width).toBe('120px');
   });
 });
