@@ -424,6 +424,64 @@ html::-webkit-scrollbar-thumb {
 .nav-group.is-closed .nav-parent {
   display: none;
 }
+/* 페이지 절 목록(sections.tsx) — 켜진 기능 아래에 한 칸 더 들여 작은 보조 글자로 둔다.
+   지금 읽는 절은 면 없이 진한 굵은 글자로만 알린다. 켜진 기능의 면과 겹쳐 보이지 않게 하려는 것이다 */
+.nav-toc {
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.nav-toc-item {
+  display: block;
+  width: 100%;
+  padding: 5px 9px 5px 41px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-sub);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.nav-group > .nav-toc .nav-toc-item {
+  padding-left: 32px;
+}
+.nav-sub .nav-parent > .nav-children .nav-toc-item {
+  padding-left: 50px;
+}
+.nav-toc-item:hover {
+  background: var(--hover-weak);
+  color: var(--text-secondary);
+}
+.nav-toc-item.is-on {
+  color: var(--text-primary);
+  font-weight: var(--w-bold);
+}
+.nav-toc-item .note {
+  font-weight: var(--w-regular);
+  color: var(--text-tertiary);
+}
+/* 참고 절처럼 성격이 다른 절 위에 가는 선을 둔다. 선은 글자 시작선에서 시작한다 */
+.nav-toc-sep {
+  height: 1px;
+  margin: 4px 9px 4px 41px;
+  background: var(--border-light);
+}
+.nav-group > .nav-toc .nav-toc-sep {
+  margin-left: 32px;
+}
+.nav-sub .nav-parent > .nav-children .nav-toc-sep {
+  margin-left: 50px;
+}
+.nav-group.is-closed .nav-toc {
+  display: none;
+}
 /* 기능 이름 오른쪽 표시 — 숫자든 글자든 값이 있을 때만 붙는다. 키움 핑크 글자만 쓰고 면은 두지 않는다 */
 .nav-item .mk {
   flex: none;

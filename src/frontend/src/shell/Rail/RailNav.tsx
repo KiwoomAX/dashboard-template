@@ -1,10 +1,11 @@
 /* 사이드바 기능 목록 — 「본부 기능」 무리 하나에 메뉴 목록을 그린다.
    지금 보는 항목은 현재 주소와 path 를 맞춰 스스로 켠다. 손으로 적지 않는다. */
 import { ChevronDown, Lock } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { firstOpen, isActive, isCategory, isOpenItem, isParent, type MenuCategory, type MenuItem, type MenuNode } from '../menu';
 import { useShell } from '../ShellContext';
+import { useRailSections } from '../sections';
 
 /* 대시보드 주인이 본부일 수도 팀일 수도 있다. 조직 이름 끝에서 단위를 읽는다 */
 export function unitOf(org: string): string {
@@ -30,10 +31,41 @@ function NavItem({ item }: { item: MenuItem }) {
 
   const on = isActive(item, pathname);
   return (
-    <Link to={item.path} className={`nav-item${on ? ' is-on' : ''}`} title={item.name} aria-current={on ? 'page' : undefined}>
-      <span className="nm">{item.name}</span>
-      {item.marker && <span className="mk">{item.marker}</span>}
-    </Link>
+    <>
+      <Link to={item.path} className={`nav-item${on ? ' is-on' : ''}`} title={item.name} aria-current={on ? 'page' : undefined}>
+        <span className="nm">{item.name}</span>
+        {item.marker && <span className="mk">{item.marker}</span>}
+      </Link>
+      {on && <PageToc />}
+    </>
+  );
+}
+
+/* 지금 보는 페이지가 알린 절 목록 — 켜진 기능 바로 아래에 한 칸 더 들여 그린다(sections.tsx).
+   절이 하나뿐이면 그리지 않는다. 목록이 제목을 되풀이할 뿐이다 */
+function PageToc() {
+  const { sections, active, go } = useRailSections();
+  if (sections.length < 2) return null;
+  return (
+    <ul className="nav-toc" aria-label="이 화면의 절">
+      {sections.map((s) => (
+        <Fragment key={s.id}>
+          {s.divider && <li className="nav-toc-sep" aria-hidden="true" />}
+          <li>
+            <button
+              type="button"
+              className={`nav-toc-item${s.id === active ? ' is-on' : ''}`}
+              aria-current={s.id === active ? 'location' : undefined}
+              title={s.note ? `${s.label} (${s.note})` : s.label}
+              onClick={() => go(s.id)}
+            >
+              {s.label}
+              {s.note && <span className="note"> ({s.note})</span>}
+            </button>
+          </li>
+        </Fragment>
+      ))}
+    </ul>
   );
 }
 
