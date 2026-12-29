@@ -41,7 +41,7 @@ function NavItem({ item }: { item: MenuItem }) {
   );
 }
 
-/* 지금 보는 페이지가 알린 절 목록 — 켜진 기능 바로 아래에 한 칸 더 들여 그린다(sections.tsx).
+/* 지금 보는 페이지가 알린 절 목록. 켜진 기능 바로 아래에 한 칸 더 들여 그린다(sections.tsx).
    절이 하나뿐이면 그리지 않는다. 목록이 제목을 되풀이할 뿐이다 */
 function PageToc() {
   const { sections, active, go } = useRailSections();

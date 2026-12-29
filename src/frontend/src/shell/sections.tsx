@@ -1,4 +1,4 @@
-/* 페이지 절 목록 — 셸 파일이다. 고치지 않는다.
+/* 페이지 절 목록. 셸 파일이다. 고치지 않는다.
 
    긴 설명 페이지가 자기 절(섹션) 목록을 셸에 알리면, 사이드바가 지금 보는 기능 바로 아래에 그 목록을
    한 칸 더 들여 그린다. 페이지는 usePageSections 하나만 부른다.
@@ -59,8 +59,11 @@ export function SectionsProvider({ children }: { children: ReactNode }) {
   const [sections, setSections] = useState<PageSection[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const lockUntil = useRef(0);
+  /* go 가 이동할 요소가 든 절을 찾을 때 읽는다. go 를 다시 만들지 않으려고 상태 대신 ref 로도 둔다 */
+  const current = useRef<PageSection[]>([]);
 
   const register = useCallback((next: PageSection[]) => {
+    current.current = next;
     setSections(next);
     setActive(next[0]?.id ?? null);
     return () => {
@@ -112,7 +115,14 @@ export function SectionsProvider({ children }: { children: ReactNode }) {
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
     el.focus({ preventScroll: true });
     lockUntil.current = Date.now() + GO_LOCK_MS;
-    setActive(id);
+    /* 절 안의 단계처럼 절 목록에 없는 요소로 이동하면, 그 요소가 든 절(앞에서 가장 가까운 절)을 표시한다.
+       목록에 없는 id 를 그대로 두면 사이드바와 목차 어디에도 굵은 항목이 남지 않는다 */
+    let owner: string | null = null;
+    for (const s of current.current) {
+      const node = document.getElementById(s.id);
+      if (node && (node === el || node.contains(el) || node.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) owner = s.id;
+    }
+    setActive(owner ?? id);
   }, []);
 
   const value = useMemo(() => ({ sections, active, go, register }), [sections, active, go, register]);

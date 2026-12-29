@@ -260,6 +260,23 @@ describe('페이지 절 목록', () => {
       </DashboardLayout>
     );
   }
+  /* 절 안의 단계(step)로 이동하는 본문 링크가 있는 페이지 */
+  function StepPage() {
+    const { go } = usePageSections(SECTIONS);
+    return (
+      <DashboardLayout title="단계">
+        <section id="setup">설치</section>
+        <section id="update">
+          업데이트
+          <div id="update-step">단계</div>
+        </section>
+        <section id="faq">문제 해결</section>
+        <button type="button" onClick={() => go('update-step')}>
+          단계로
+        </button>
+      </DashboardLayout>
+    );
+  }
   function OnePage() {
     usePageSections(ONE);
     return <DashboardLayout title="하나" />;
@@ -270,6 +287,7 @@ describe('페이지 절 목록', () => {
       items: [
         { name: '설치 가이드', path: '/guide', page: GuidePage },
         { name: '절 하나', path: '/one', page: OnePage },
+        { name: '단계 이동', path: '/step', page: StepPage },
         { name: '일반 기능', path: '/plain', page: Page },
       ],
     },
@@ -367,6 +385,13 @@ describe('페이지 절 목록', () => {
     const nested: MenuEntry[] = [{ name: '설명서', items: [{ name: '설치 가이드', path: '/guide', page: GuidePage }] }];
     const { container } = renderShell({ path: '/guide', menu: nested });
     expect(container.querySelector('.nav-children .nav-toc')).not.toBeNull();
+  });
+
+  test('절 안의 단계로 이동하면 그 단계가 든 절을 표시한다', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    renderShell({ path: '/step', menu });
+    fireEvent.click(screen.getByRole('button', { name: '단계로' }));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
   });
 
   test('절이 하나뿐인 페이지는 목록을 그리지 않는다', () => {
