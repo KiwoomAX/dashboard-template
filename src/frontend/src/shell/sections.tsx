@@ -39,8 +39,8 @@ const SectionsContext = createContext<Sections | null>(null);
 
 /* 이 높이(상태바 아래 여유 포함)보다 위로 올라간 절 중 마지막 절을 지금 읽는 절로 본다 */
 const READ_LINE = 140;
-/* 이동한 뒤 부드러운 스크롤이 끝날 때까지 스크롤 감시가 고른 절을 덮어쓰지 않는다 */
-const GO_LOCK_MS = 900;
+/* 스크롤 단추. 이 단추를 누르면 사용자가 직접 스크롤하는 것으로 본다 */
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
 /* 본문을 실제로 스크롤하는 요소. 셸은 창 전체를 스크롤하지만 기능 화면이 안쪽 스크롤 칸을 둘 수도 있다 */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -58,12 +58,16 @@ function topbarHeight(): number {
 export function SectionsProvider({ children }: { children: ReactNode }) {
   const [sections, setSections] = useState<PageSection[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const lockUntil = useRef(0);
+  /* 절을 눌러 이동하면 사용자가 직접 스크롤할 때까지 누른 절을 그대로 표시한다.
+     시간으로 풀면 두 가지가 틀린다. 그 시간 안에 사용자가 스크롤해 멈추면 누른 절이 계속 굵게 남고,
+     페이지 끝의 짧은 절은 시간이 지나면 「맨 아래면 마지막 절」 규칙에 밀려 누른 절 대신 굵어진다 */
+  const pinned = useRef(false);
   /* go 가 이동할 요소가 든 절을 찾을 때 읽는다. go 를 다시 만들지 않으려고 상태 대신 ref 로도 둔다 */
   const current = useRef<PageSection[]>([]);
 
   const register = useCallback((next: PageSection[]) => {
     current.current = next;
+    pinned.current = false;
     setSections(next);
     setActive(next[0]?.id ?? null);
     return () => {
@@ -75,7 +79,7 @@ export function SectionsProvider({ children }: { children: ReactNode }) {
     if (sections.length === 0) return;
     let frame = 0;
     const spy = () => {
-      if (Date.now() < lockUntil.current) return;
+      if (pinned.current) return;
       let cur = sections[0].id;
       for (const s of sections) {
         const el = document.getElementById(s.id);
@@ -92,11 +96,30 @@ export function SectionsProvider({ children }: { children: ReactNode }) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(spy);
     };
+    /* 휠·터치·스크롤 단추·스크롤바 누름은 사용자가 직접 스크롤하는 입력이다. 누른 절 고정을 풀고 위치로 다시 계산한다.
+       본문 글자를 누르는 것은 스크롤이 아니므로 스크롤바가 있는 요소(창 전체는 html)를 누를 때만 푼다 */
+    const release = (e: Event) => {
+      if (!pinned.current) return;
+      /* 사이드바 안의 휠과 단추는 본문을 스크롤하지 않는다 */
+      if (e.target instanceof Element && e.target.closest('.rail')) return;
+      if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key)) return;
+      if (e.type === 'mousedown') {
+        const t = e.target;
+        if (!(t instanceof HTMLElement)) return;
+        const o = getComputedStyle(t).overflowY;
+        if (t !== document.documentElement && o !== 'auto' && o !== 'scroll') return;
+      }
+      pinned.current = false;
+      onScroll();
+    };
+    const INPUTS = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
     spy();
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    for (const n of INPUTS) document.addEventListener(n, release, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('scroll', onScroll, { capture: true });
+      for (const n of INPUTS) document.removeEventListener(n, release, { capture: true });
     };
   }, [sections]);
 
@@ -114,7 +137,7 @@ export function SectionsProvider({ children }: { children: ReactNode }) {
     /* 키보드로 누른 사람이 이어서 본문을 읽게 포커스를 그 절로 옮긴다 */
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
     el.focus({ preventScroll: true });
-    lockUntil.current = Date.now() + GO_LOCK_MS;
+    pinned.current = true;
     /* 절 안의 단계처럼 절 목록에 없는 요소로 이동하면, 그 요소가 든 절(앞에서 가장 가까운 절)을 표시한다.
        목록에 없는 id 를 그대로 두면 사이드바와 목차 어디에도 굵은 항목이 남지 않는다 */
     let owner: string | null = null;

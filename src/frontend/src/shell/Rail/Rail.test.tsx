@@ -347,6 +347,59 @@ describe('페이지 절 목록', () => {
     rect.mockRestore();
   });
 
+  test('절을 누른 직후라도 사용자가 직접 스크롤하면 그 위치의 절을 표시한다', async () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    const tops: Record<string, number> = { setup: -600, update: 60, faq: 600 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: tops[this.id] ?? 0 } as DOMRect;
+    });
+    renderShell({ path: '/guide', menu });
+    fireEvent.click(screen.getByRole('button', { name: '업데이트' }));
+    /* 부드러운 스크롤이 끝나기 전에 사용자가 휠로 맨 위까지 올라간다 */
+    tops.setup = 100;
+    tops.update = 700;
+    tops.faq = 1300;
+    fireEvent.wheel(document);
+    fireEvent.scroll(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: '설치' })).toHaveAttribute('aria-current', 'location'));
+    rect.mockRestore();
+  });
+
+  test('페이지 끝에서 누른 절은 사용자가 스크롤할 때까지 표시한다', async () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    const tops: Record<string, number> = { setup: -1200, update: -300, faq: 400 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: tops[this.id] ?? 0 } as DOMRect;
+    });
+    /* 페이지 맨 아래까지 내려온 상태. 마지막 절이 짧아 읽는 선까지 올라오지 못한다 */
+    const root = document.documentElement;
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 800 });
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('scrollY', 1200);
+    renderShell({ path: '/guide', menu });
+    fireEvent.click(screen.getByRole('button', { name: '업데이트' }));
+    /* 부드러운 스크롤이 끝나고 한참 지난 뒤 스크롤 이벤트가 와도 누른 절이 남는다 */
+    const later = Date.now() + 5000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(later);
+    fireEvent.scroll(document);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
+    /* 사이드바 위의 휠은 본문을 스크롤하지 않으므로 누른 절이 남는다 */
+    fireEvent.wheel(screen.getByRole('button', { name: '업데이트' }));
+    fireEvent.scroll(document);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
+    /* 사용자가 직접 스크롤하면 다시 위치로 계산한다 */
+    fireEvent.wheel(document);
+    fireEvent.scroll(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: '문제 해결 (참고)' })).toHaveAttribute('aria-current', 'location'));
+    now.mockRestore();
+    rect.mockRestore();
+    delete (root as unknown as Record<string, unknown>).scrollHeight;
+    delete (root as unknown as Record<string, unknown>).clientHeight;
+  });
+
   test('절이 있는 다른 페이지로 옮기면 그 페이지의 절로 바뀐다', async () => {
     const OTHER: PageSection[] = [
       { id: 'x1', label: '첫째' },
