@@ -4,6 +4,7 @@
    사이드바와 상태바가 여기서 읽는다. */
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { checkMenu, type MenuEntry } from './menu';
+import { SectionsProvider } from './sections';
 
 export type OtherDashboard = { name: string; url: string };
 
@@ -29,7 +30,11 @@ export function ShellProvider({ menu, config, children }: Shell & { children: Re
     checkMenu(menu).forEach((warning) => console.warn(`[shell] ${warning}`));
   }, [menu]);
 
-  return <ShellContext.Provider value={{ menu, config }}>{children}</ShellContext.Provider>;
+  return (
+    <ShellContext.Provider value={{ menu, config }}>
+      <SectionsProvider>{children}</SectionsProvider>
+    </ShellContext.Provider>
+  );
 }
 
 export function useShell(): Shell {

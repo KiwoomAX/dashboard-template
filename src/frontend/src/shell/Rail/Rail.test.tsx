@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { RAIL_KEY, THEME_KEY } from '../prefs';
 import { Page, renderShell } from '../testing';
+import DashboardLayout from '../DashboardLayout';
+import type { MenuEntry } from '../menu';
+import { usePageSections, type PageSection } from '../sections';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -234,5 +237,225 @@ describe('하위 기능을 가진 기능', () => {
   test('카테고리 없이 낱개로 둔 기능도 하위 기능을 가질 수 있다', () => {
     renderShell({ menu });
     expect(screen.getByRole('link', { name: '리스크' })).toHaveAttribute('href', '/limit');
+  });
+});
+
+describe('페이지 절 목록', () => {
+  const SECTIONS: PageSection[] = [
+    { id: 'setup', label: '설치' },
+    { id: 'update', label: '업데이트' },
+    { id: 'faq', label: '문제 해결', note: '참고', divider: true },
+  ];
+  const ONE: PageSection[] = [{ id: 'only', label: '하나뿐인 절' }];
+
+  function GuidePage() {
+    usePageSections(SECTIONS);
+    return (
+      <DashboardLayout title="설치">
+        {SECTIONS.map((s) => (
+          <section id={s.id} key={s.id}>
+            {s.label}
+          </section>
+        ))}
+      </DashboardLayout>
+    );
+  }
+  /* 절 안의 단계(step)로 이동하는 본문 링크가 있는 페이지 */
+  function StepPage() {
+    const { go } = usePageSections(SECTIONS);
+    return (
+      <DashboardLayout title="단계">
+        <section id="setup">설치</section>
+        <section id="update">
+          업데이트
+          <div id="update-step">단계</div>
+        </section>
+        <section id="faq">문제 해결</section>
+        <button type="button" onClick={() => go('update-step')}>
+          단계로
+        </button>
+      </DashboardLayout>
+    );
+  }
+  function OnePage() {
+    usePageSections(ONE);
+    return <DashboardLayout title="하나" />;
+  }
+  const menu: MenuEntry[] = [
+    {
+      cat: '가이드',
+      items: [
+        { name: '설치 가이드', path: '/guide', page: GuidePage },
+        { name: '절 하나', path: '/one', page: OnePage },
+        { name: '단계 이동', path: '/step', page: StepPage },
+        { name: '일반 기능', path: '/plain', page: Page },
+      ],
+    },
+  ];
+
+  test('켜진 기능 바로 아래에 페이지가 알린 절을 그린다', () => {
+    const { container } = renderShell({ path: '/guide', menu });
+    const on = screen.getByRole('link', { name: '설치 가이드' });
+    const toc = on.nextElementSibling;
+    expect(toc).toHaveClass('nav-toc');
+    expect(container.querySelectorAll('.nav-toc')).toHaveLength(1);
+    const items = [...container.querySelectorAll('.nav-toc-item')].map((b) => b.textContent);
+    expect(items).toEqual(['설치', '업데이트', '문제 해결 (참고)']);
+  });
+
+  test('구분선은 divider 가 있는 절 바로 위에 하나만 둔다', () => {
+    const { container } = renderShell({ path: '/guide', menu });
+    const seps = container.querySelectorAll('.nav-toc-sep');
+    expect(seps).toHaveLength(1);
+    expect(seps[0].nextElementSibling).toHaveTextContent('문제 해결');
+  });
+
+  test('처음에는 첫 절을 지금 읽는 절로 표시한다', () => {
+    /* jsdom 은 모든 요소의 위치를 0 으로 돌려주므로 절 위치를 실제 화면처럼 정해 준다 */
+    const TOPS: Record<string, number> = { setup: 100, update: 700, faq: 1300 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: TOPS[this.id] ?? 0 } as DOMRect;
+    });
+    renderShell({ path: '/guide', menu });
+    rect.mockRestore();
+    expect(screen.getByRole('button', { name: '설치' })).toHaveAttribute('aria-current', 'location');
+    expect(screen.getByRole('button', { name: '업데이트' })).not.toHaveAttribute('aria-current');
+  });
+
+  test('절을 누르면 그 절로 스크롤하고 그 절을 표시한다', () => {
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    renderShell({ path: '/guide', menu });
+    fireEvent.click(screen.getByRole('button', { name: '업데이트' }));
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveClass('is-on');
+    expect(screen.getByRole('button', { name: '설치' })).not.toHaveClass('is-on');
+  });
+
+  test('스크롤해서 읽는 선을 넘은 마지막 절을 표시한다', async () => {
+    const tops: Record<string, number> = { setup: 100, update: 700, faq: 1300 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: tops[this.id] ?? 0 } as DOMRect;
+    });
+    renderShell({ path: '/guide', menu });
+    tops.setup = -600;
+    tops.update = 60;
+    tops.faq = 600;
+    fireEvent.scroll(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location'));
+    expect(screen.getByRole('button', { name: '설치' })).not.toHaveAttribute('aria-current');
+    rect.mockRestore();
+  });
+
+  test('절을 누른 직후라도 사용자가 직접 스크롤하면 그 위치의 절을 표시한다', async () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    const tops: Record<string, number> = { setup: -600, update: 60, faq: 600 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: tops[this.id] ?? 0 } as DOMRect;
+    });
+    renderShell({ path: '/guide', menu });
+    fireEvent.click(screen.getByRole('button', { name: '업데이트' }));
+    /* 부드러운 스크롤이 끝나기 전에 사용자가 휠로 맨 위까지 올라간다 */
+    tops.setup = 100;
+    tops.update = 700;
+    tops.faq = 1300;
+    fireEvent.wheel(document);
+    fireEvent.scroll(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: '설치' })).toHaveAttribute('aria-current', 'location'));
+    rect.mockRestore();
+  });
+
+  test('페이지 끝에서 누른 절은 사용자가 스크롤할 때까지 표시한다', async () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    const tops: Record<string, number> = { setup: -1200, update: -300, faq: 400 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: tops[this.id] ?? 0 } as DOMRect;
+    });
+    /* 페이지 맨 아래까지 내려온 상태. 마지막 절이 짧아 읽는 선까지 올라오지 못한다 */
+    const root = document.documentElement;
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 800 });
+    vi.stubGlobal('innerHeight', 800);
+    vi.stubGlobal('scrollY', 1200);
+    renderShell({ path: '/guide', menu });
+    fireEvent.click(screen.getByRole('button', { name: '업데이트' }));
+    /* 부드러운 스크롤이 끝나고 한참 지난 뒤 스크롤 이벤트가 와도 누른 절이 남는다 */
+    const later = Date.now() + 5000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(later);
+    fireEvent.scroll(document);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
+    /* 사이드바 위의 휠은 본문을 스크롤하지 않으므로 누른 절이 남는다 */
+    fireEvent.wheel(screen.getByRole('button', { name: '업데이트' }));
+    fireEvent.scroll(document);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
+    /* 사용자가 직접 스크롤하면 다시 위치로 계산한다 */
+    fireEvent.wheel(document);
+    fireEvent.scroll(document);
+    await waitFor(() => expect(screen.getByRole('button', { name: '문제 해결 (참고)' })).toHaveAttribute('aria-current', 'location'));
+    now.mockRestore();
+    rect.mockRestore();
+    delete (root as unknown as Record<string, unknown>).scrollHeight;
+    delete (root as unknown as Record<string, unknown>).clientHeight;
+  });
+
+  test('절이 있는 다른 페이지로 옮기면 그 페이지의 절로 바뀐다', async () => {
+    const OTHER: PageSection[] = [
+      { id: 'x1', label: '첫째' },
+      { id: 'x2', label: '둘째' },
+    ];
+    function OtherPage() {
+      usePageSections(OTHER);
+      return <DashboardLayout title="다른 가이드" />;
+    }
+    const two: MenuEntry[] = [
+      { cat: '가이드', items: [...(menu[0] as { items: MenuEntry[] }).items, { name: '다른 가이드', path: '/other', page: OtherPage }] } as MenuEntry,
+    ];
+    const { container } = renderShell({ path: '/guide', menu: two });
+    fireEvent.click(screen.getByRole('link', { name: '다른 가이드' }));
+    await waitFor(() => expect([...container.querySelectorAll('.nav-toc-item')].map((b) => b.textContent)).toEqual(['첫째', '둘째']));
+    expect(container.querySelectorAll('.nav-toc')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: '다른 가이드' }).nextElementSibling).toHaveClass('nav-toc');
+  });
+
+  test('페이지가 그릴 때마다 새 배열을 넘겨도 끝없이 다시 그리지 않는다', () => {
+    let renders = 0;
+    function InlinePage() {
+      renders += 1;
+      usePageSections([
+        { id: 'i1', label: '하나' },
+        { id: 'i2', label: '둘' },
+      ]);
+      return <DashboardLayout title="인라인" />;
+    }
+    renderShell({ path: '/inline', menu: [{ name: '인라인', path: '/inline', page: InlinePage }] });
+    expect(renders).toBeLessThan(10);
+    expect(screen.getByRole('button', { name: '둘' })).toBeInTheDocument();
+  });
+
+  test('상위 기능 안의 하위 기능에도 목록을 붙인다', () => {
+    const nested: MenuEntry[] = [{ name: '설명서', items: [{ name: '설치 가이드', path: '/guide', page: GuidePage }] }];
+    const { container } = renderShell({ path: '/guide', menu: nested });
+    expect(container.querySelector('.nav-children .nav-toc')).not.toBeNull();
+  });
+
+  test('절 안의 단계로 이동하면 그 단계가 든 절을 표시한다', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    renderShell({ path: '/step', menu });
+    fireEvent.click(screen.getByRole('button', { name: '단계로' }));
+    expect(screen.getByRole('button', { name: '업데이트' })).toHaveAttribute('aria-current', 'location');
+  });
+
+  test('절이 하나뿐인 페이지는 목록을 그리지 않는다', () => {
+    const { container } = renderShell({ path: '/one', menu });
+    expect(container.querySelector('.nav-toc')).toBeNull();
+  });
+
+  test('절을 알리지 않는 페이지로 옮기면 목록이 사라진다', async () => {
+    const { container } = renderShell({ path: '/guide', menu });
+    expect(container.querySelector('.nav-toc')).not.toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '일반 기능' }));
+    await waitFor(() => expect(container.querySelector('.nav-toc')).toBeNull());
   });
 });
