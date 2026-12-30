@@ -157,3 +157,29 @@ describe('하위 기능의 경로', () => {
     expect(screen.getByRole('heading', { name: '월간 현황' })).toBeInTheDocument();
   });
 });
+
+describe('하위 사이드바 안 화면의 경로', () => {
+  test('조직 이름 › 하위 사이드바 › 그 안의 카테고리 › 제목이고, 바깥 카테고리는 넣지 않는다', () => {
+    const Winus = () => <DashboardLayout title="WINUS 데이터 조회" />;
+    const Env = () => <DashboardLayout title="환경 변수" />;
+    const { container } = renderShell({
+      path: '/env',
+      menu: [
+        {
+          cat: '도구 설명서',
+          items: [
+            {
+              name: '기본 인프라 · 전사 도구',
+              sub: [{ cat: '기본 인프라', items: [{ name: 'WINUS 데이터 조회', path: '/winus', page: Winus }, { name: '환경 변수', path: '/env', page: Env }] }],
+            },
+          ],
+        },
+      ],
+    });
+    const crumbs = container.querySelectorAll('.topbar .crumb');
+    expect(Array.from(crumbs).map((c) => c.textContent)).toEqual(['경영전략본부', '기본 인프라 · 전사 도구', '기본 인프라']);
+    expect(crumbs[1]).toHaveAttribute('href', '/winus');
+    expect(crumbs[2]).toHaveAttribute('href', '/winus');
+    expect(screen.getByRole('heading', { name: '환경 변수' })).toBeInTheDocument();
+  });
+});

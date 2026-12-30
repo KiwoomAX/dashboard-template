@@ -12,11 +12,13 @@ import DashboardLayout from '../src/shell/DashboardLayout';
 import { useAlertCount } from '../src/shell/Drawer/Drawer';
 import { ShellProvider, type DashboardConfig } from '../src/shell/ShellContext';
 import ShellRoutes from '../src/shell/ShellRoutes';
-import type { MenuEntry, MenuItem, MenuNode } from '../src/shell/menu';
+import type { MenuEntry, MenuItem, MenuNode, SubEntry, SubMenuItem } from '../src/shell/menu';
 
 type ItemJson = { name: string; path?: string; locked?: boolean; marker?: string };
 type ParentJson = { name: string; items: ItemJson[] };
-type EntryJson = ItemJson | ParentJson | { cat: string; items: (ItemJson | ParentJson)[] };
+type CatJson = { cat: string; items: (ItemJson | ParentJson)[] };
+type SubJson = { name: string; sub: (ItemJson | ParentJson | CatJson)[] };
+type EntryJson = ItemJson | ParentJson | SubJson | { cat: string; items: (ItemJson | ParentJson | SubJson)[] };
 type MockupJson = DashboardConfig & { menu: EntryJson[] };
 
 function template(selector: string): HTMLTemplateElement | null {
@@ -51,6 +53,14 @@ function toNode(node: ItemJson | ParentJson): MenuNode {
   return 'items' in node ? { name: node.name, items: node.items.map(toItem) } : toItem(node);
 }
 
+/* 하위 사이드바는 { "name", "sub": [ … ] } 이고, sub 에는 기능 · 하위 기능을 가진 기능 · 카테고리를 적는다 */
+function toSubEntry(entry: ItemJson | ParentJson | CatJson): SubEntry {
+  return 'cat' in entry ? { cat: entry.cat, items: entry.items.map(toNode) } : toNode(entry);
+}
+function toTopNode(node: ItemJson | ParentJson | SubJson): MenuNode | SubMenuItem {
+  return 'sub' in node ? { name: node.name, sub: node.sub.map(toSubEntry) } : toNode(node);
+}
+
 function Alerts() {
   const tpl = template('template#alerts');
   useAlertCount(Number(tpl?.dataset.count ?? 0));
@@ -59,7 +69,7 @@ function Alerts() {
 
 const json = JSON.parse(document.getElementById('mockup-config')!.textContent!) as MockupJson;
 const menu: MenuEntry[] = json.menu.map((entry) =>
-  'cat' in entry ? { cat: entry.cat, items: entry.items.map(toNode) } : toNode(entry),
+  'cat' in entry ? { cat: entry.cat, items: entry.items.map(toTopNode) } : toTopNode(entry),
 );
 const config: DashboardConfig = { org: json.org, others: json.others ?? [] };
 

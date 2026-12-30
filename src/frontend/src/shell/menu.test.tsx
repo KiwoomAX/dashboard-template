@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { checkMenu, findTrail, firstOpen, flatten, type MenuCategory, type MenuEntry, type ParentItem } from './menu';
+import { checkMenu, findTrail, firstOpen, flatten, type MenuCategory, type MenuEntry, type ParentItem, type SubMenuItem } from './menu';
 import { ShellProvider } from './ShellContext';
 
 const P = () => null;
@@ -113,5 +113,68 @@ describe('하위 기능을 가진 기능', () => {
   test('하위 기능이 하나도 없는 기능은 낱개 기능으로 적으라고 경고한다', () => {
     expect(checkMenu([{ name: '빈 기능', items: [] }])).toEqual(['하위 기능이 없는 기능은 낱개 기능으로 적는다 — 빈 기능']);
     expect(checkMenu(menu)).toEqual([]);
+  });
+});
+
+describe('하위 사이드바를 여는 기능', () => {
+  const P3 = () => null;
+  const winus = { name: 'WINUS 데이터 조회', path: '/winus', page: P3 };
+  const env = { name: '환경 변수', path: '/env', page: P3 };
+  const build = { name: '대시보드 만들기', path: '/build', page: P3 };
+  const tools: SubMenuItem = {
+    name: '기본 인프라 · 전사 도구',
+    sub: [
+      { cat: '기본 인프라', items: [{ name: '준비 중', locked: true }, winus, env] },
+      { cat: '전사 도구', items: [build] },
+    ],
+  };
+  const menu: MenuEntry[] = [
+    { name: '문의하기', path: '/', page: P3 },
+    { cat: '도구 설명서', items: [tools] },
+  ];
+
+  test('하위 사이드바 안에는 카테고리를 둘 수 있지만 하위 사이드바를 또 두지 못한다', () => {
+    const accept = (_entry: MenuEntry) => {};
+    accept({ name: '도구', sub: [{ cat: '기본', items: [winus] }, env] });
+    // @ts-expect-error 하위 사이드바 안에 하위 사이드바가 있다
+    accept({ name: '도구', sub: [{ name: '안쪽', sub: [] }] });
+    // @ts-expect-error 하위 사이드바 안 카테고리에 하위 사이드바가 있다
+    accept({ name: '도구', sub: [{ cat: '기본', items: [{ name: '안쪽', sub: [] }] }] });
+  });
+
+  test('flatten 은 하위 사이드바 안의 기능까지 한 줄로 편다', () => {
+    expect(flatten(menu).map((it) => it.name)).toEqual(['문의하기', '준비 중', 'WINUS 데이터 조회', '환경 변수', '대시보드 만들기']);
+  });
+
+  test('firstOpen 은 하위 사이드바 안에서 처음 열리는 기능을 고른다', () => {
+    expect(firstOpen(tools)?.path).toBe('/winus');
+    expect(firstOpen(menu[1] as MenuCategory)?.path).toBe('/winus');
+  });
+
+  test('findTrail 은 하위 사이드바와 그 안의 카테고리를 돌려주고, 바깥 카테고리는 넣지 않는다', () => {
+    const t = findTrail(menu, '/env');
+    expect(t?.item.name).toBe('환경 변수');
+    expect(t?.sub?.name).toBe('기본 인프라 · 전사 도구');
+    expect(t?.category?.cat).toBe('기본 인프라');
+    expect(findTrail(menu, '/')?.sub).toBeUndefined();
+  });
+
+  test('규칙을 지킨 하위 사이드바는 경고가 없다', () => {
+    expect(checkMenu(menu)).toEqual([]);
+  });
+
+  test('이름이 같은 하위 사이드바가 둘이면 알린다 — 카테고리 안에 둔 것도 센다', () => {
+    const a: MenuEntry = { name: '도구', sub: [winus] };
+    const b: MenuEntry = { name: '도구', sub: [build] };
+    expect(checkMenu([a, { cat: '기타', items: [b] }])).toEqual(['하위 사이드바 이름은 달라야 한다 — 도구']);
+  });
+
+  test('기능이 없는 하위 사이드바와 그 안의 규칙 위반도 알린다', () => {
+    expect(checkMenu([{ name: '빈 도구', sub: [] }])).toEqual(['하위 사이드바에 기능이 없다 — 빈 도구']);
+    const stray: MenuEntry = { name: '도구', sub: [{ cat: '기본', items: [winus] }, env, { cat: '전사', items: [build] }] };
+    expect(checkMenu([stray])).toEqual(['낱개 기능은 카테고리 사이에 끼우지 않는다 — 환경 변수']);
+    expect(checkMenu([{ name: '바깥', path: '/winus', page: P3 }, tools])).toEqual([
+      '주소는 기능마다 달라야 한다 — /winus : 바깥 · WINUS 데이터 조회',
+    ]);
   });
 });
