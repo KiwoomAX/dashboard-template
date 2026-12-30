@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { RAIL_KEY, THEME_KEY } from '../prefs';
 import { Page, renderShell } from '../testing';
 import DashboardLayout from '../DashboardLayout';
@@ -237,6 +237,81 @@ describe('하위 기능을 가진 기능', () => {
   test('카테고리 없이 낱개로 둔 기능도 하위 기능을 가질 수 있다', () => {
     renderShell({ menu });
     expect(screen.getByRole('link', { name: '리스크' })).toHaveAttribute('href', '/limit');
+  });
+});
+
+describe('하위 사이드바', () => {
+  const Winus = () => <DashboardLayout title="WINUS 데이터 조회" />;
+  const Env = () => <DashboardLayout title="환경 변수" />;
+  const Build = () => <DashboardLayout title="대시보드 만들기" />;
+  const Ask = () => <DashboardLayout title="문의하기" />;
+  const menu: MenuEntry[] = [
+    { name: '문의하기', path: '/ask', page: Ask },
+    {
+      cat: '도구 설명서',
+      items: [
+        {
+          name: '기본 인프라 · 전사 도구',
+          sub: [
+            { cat: '기본 인프라', items: [{ name: 'WINUS 데이터 조회', path: '/winus', page: Winus }, { name: '환경 변수', path: '/env', page: Env }] },
+            { cat: '전사 도구', items: [{ name: '대시보드 만들기', path: '/build', page: Build }] },
+          ],
+        },
+      ],
+    },
+  ];
+  const nav = (c: HTMLElement) => c.querySelector('.rail-nav') as HTMLElement;
+  const back = () => screen.getByRole('button', { name: '전체 메뉴' });
+
+  test('전체 메뉴에서는 하위 사이드바 항목 한 줄만 그리고, 그 줄은 안의 첫 화면으로 가는 링크다', () => {
+    const { container } = renderShell({ path: '/ask', menu });
+    expect(within(nav(container)).getByRole('link', { name: '기본 인프라 · 전사 도구' })).toHaveAttribute('href', '/winus');
+    expect(within(nav(container)).queryByText('WINUS 데이터 조회')).toBeNull();
+    expect(screen.queryByRole('button', { name: '전체 메뉴' })).toBeNull();
+  });
+
+  test('하위 사이드바 항목을 누르면 첫 화면으로 가고 사이드바가 하위 목록으로 바뀐다', () => {
+    const { container } = renderShell({ path: '/ask', menu });
+    fireEvent.click(within(nav(container)).getByRole('link', { name: '기본 인프라 · 전사 도구' }));
+    expect(screen.getByRole('heading', { name: 'WINUS 데이터 조회' })).toBeInTheDocument();
+    expect(back()).toBeInTheDocument();
+    expect(within(nav(container)).getByText('기본 인프라')).toBeInTheDocument();
+    expect(within(nav(container)).getByRole('link', { name: '대시보드 만들기' })).toBeInTheDocument();
+    expect(within(nav(container)).queryByRole('link', { name: '문의하기' })).toBeNull();
+    expect(nav(container).querySelector('.nav-item.is-on')).toHaveTextContent('WINUS 데이터 조회');
+  });
+
+  test('하위 화면 주소로 바로 들어오면 처음부터 하위 사이드바를 그린다', () => {
+    const { container } = renderShell({ path: '/env', menu });
+    expect(back()).toBeInTheDocument();
+    expect(nav(container).querySelector('.nav-item.is-on')).toHaveTextContent('환경 변수');
+  });
+
+  test('전체 메뉴를 누르면 본문은 그대로 두고, 하위 사이드바 항목을 켠 채로 전체 메뉴를 그린다', () => {
+    const { container } = renderShell({ path: '/env', menu });
+    fireEvent.click(back());
+    expect(screen.getByRole('heading', { name: '환경 변수' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 메뉴' })).toBeNull();
+    expect(within(nav(container)).getByRole('link', { name: '문의하기' })).toBeInTheDocument();
+    const on = nav(container).querySelectorAll('.nav-item.is-on');
+    expect(on).toHaveLength(1);
+    expect(on[0]).toHaveTextContent('기본 인프라 · 전사 도구');
+  });
+
+  test('전체 메뉴로 돌아간 뒤 같은 화면에서 하위 사이드바 항목을 다시 누르면 하위 목록을 그린다', () => {
+    const { container } = renderShell({ path: '/winus', menu });
+    fireEvent.click(back());
+    fireEvent.click(within(nav(container)).getByRole('link', { name: '기본 인프라 · 전사 도구' }));
+    expect(back()).toBeInTheDocument();
+  });
+
+  test('하위 사이드바 밖의 화면으로 옮기면 전체 메뉴를 그린다', () => {
+    const { container } = renderShell({ path: '/env', menu });
+    fireEvent.click(back());
+    fireEvent.click(within(nav(container)).getByRole('link', { name: '문의하기' }));
+    expect(screen.getByRole('heading', { name: '문의하기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 메뉴' })).toBeNull();
+    expect(nav(container).querySelector('.nav-item.is-on')).toHaveTextContent('문의하기');
   });
 });
 

@@ -224,3 +224,52 @@ describe('buildMenu — 직접 적은 목록과 합칠 때 같은 이름의 하�
     expect((menu[0] as { items: unknown[] }).items).toHaveLength(2);
   });
 });
+
+describe('buildMenu — 하위 사이드바', () => {
+  const TOOLS = '기본 인프라 · 전사 도구';
+
+  test('sub 가 같은 기능은 한 하위 사이드바로 모이고, 그 안에서 cat 과 parent 를 센다', () => {
+    const menu = buildMenu({
+      winus: feature('WINUS 데이터 조회', { sub: TOOLS, cat: '기본 인프라' }),
+      build: feature('대시보드 만들기', { sub: TOOLS, cat: '전사 도구' }),
+      env: feature('환경 변수', { sub: TOOLS, cat: '기본 인프라', parent: '설정' }),
+      ask: feature('문의하기'),
+    });
+    expect(menu).toEqual([
+      { name: '문의하기', path: '/ask', page: P },
+      {
+        name: TOOLS,
+        sub: [
+          { cat: '전사 도구', items: [{ name: '대시보드 만들기', path: '/build', page: P }] },
+          {
+            cat: '기본 인프라',
+            items: [{ name: '설정', items: [{ name: '환경 변수', path: '/env', page: P }] }, { name: 'WINUS 데이터 조회', path: '/winus', page: P }],
+          },
+        ],
+      },
+    ]);
+    expect(checkMenu(menu)).toEqual([]);
+  });
+
+  test('직접 적은 목록에 같은 이름의 하위 사이드바가 있으면 그 자리에 합치고, 직접 적은 객체는 고치지 않는다', () => {
+    const tools = { name: TOOLS, sub: [{ name: '직접 적은 화면', path: '/manual', page: P }] };
+    const manual: MenuEntry[] = [{ cat: '도구 설명서', items: [tools] }];
+    const menu = buildMenu({ winus: feature('WINUS 데이터 조회', { sub: TOOLS }), ask: feature('문의하기') }, manual);
+    expect(menu).toEqual([
+      { name: '문의하기', path: '/ask', page: P },
+      {
+        cat: '도구 설명서',
+        items: [{ name: TOOLS, sub: [{ name: '직접 적은 화면', path: '/manual', page: P }, { name: 'WINUS 데이터 조회', path: '/winus', page: P }] }],
+      },
+    ]);
+    expect(tools.sub).toHaveLength(1);
+  });
+
+  test("첫 화면(path: '/') 기능은 sub 를 적어도 낱개로 맨 앞에 온다", () => {
+    const menu = buildMenu({ home: feature('홈', { path: '/', sub: TOOLS }), winus: feature('WINUS', { sub: TOOLS }) });
+    expect(menu).toEqual([
+      { name: '홈', path: '/', page: P },
+      { name: TOOLS, sub: [{ name: 'WINUS', path: '/winus', page: P }] },
+    ]);
+  });
+});

@@ -21,21 +21,38 @@ export type ParentItem = { name: string; items: MenuItem[]; locked?: never; path
 /** 기능 하나 — 낱개 기능이거나 하위 기능을 가진 기능 */
 export type MenuNode = MenuItem | ParentItem;
 
+/** 하위 사이드바 안의 카테고리. 하위 사이드바를 여는 기능은 담지 못한다 */
+export type SubCategory = { cat: string; items: MenuNode[] };
+
+/** 하위 사이드바에 적는 줄 — 기능 · 하위 기능을 가진 기능 · 카테고리 */
+export type SubEntry = MenuNode | SubCategory;
+
+/** 하위 사이드바를 여는 기능 — 자기 화면은 없고, 누르면 사이드바가 sub 의 목록으로 바뀌며 그 안에서 처음 열리는
+    기능으로 간다. 하위 사이드바 맨 위의 「전체 메뉴」를 누르면 사이드바만 전체 메뉴로 돌아가고 화면은 그대로다.
+    기능이 많아 전체 메뉴가 길어질 때만 쓴다. 하위 사이드바 안에 하위 사이드바를 또 두지 않는다 */
+export type SubMenuItem = { name: string; sub: SubEntry[]; items?: never; locked?: never; path?: never; page?: never };
+
 /** 기능 몇 개를 묶는 소제목. 안에는 기능이 온다 — 카테고리는 한 단만 묶는다 */
-export type MenuCategory = { cat: string; items: MenuNode[] };
+export type MenuCategory = { cat: string; items: (MenuNode | SubMenuItem)[] };
 
-export type MenuEntry = MenuNode | MenuCategory;
+export type MenuEntry = MenuNode | SubMenuItem | MenuCategory;
 
-export function isCategory(entry: MenuEntry): entry is MenuCategory {
+export function isCategory(entry: MenuEntry | SubEntry): entry is MenuCategory {
   return 'cat' in entry;
 }
 
-export function isParent(entry: MenuEntry): entry is ParentItem {
+export function isParent(entry: MenuEntry | SubEntry): entry is ParentItem {
   return !('cat' in entry) && 'items' in entry;
 }
 
-/* 기능 하나를 화면이 있는 기능들로 편다. 하위 기능을 가진 기능은 하위 기능만 남는다 */
-function leaves(node: MenuNode): MenuItem[] {
+export function isSub(entry: MenuEntry | SubEntry): entry is SubMenuItem {
+  return 'sub' in entry;
+}
+
+/* 기능 하나를 화면이 있는 기능들로 편다. 하위 기능을 가진 기능은 하위 기능만 남고,
+   하위 사이드바를 여는 기능은 그 안의 기능만 남는다 */
+function leaves(node: MenuNode | SubMenuItem): MenuItem[] {
+  if (isSub(node)) return flatten(node.sub);
   return isParent(node) ? node.items : [node];
 }
 
@@ -48,19 +65,23 @@ export function isActive(item: OpenItem, pathname: string): boolean {
   return matchPath({ path: item.path, end: true }, pathname) !== null;
 }
 
-/** 카테고리나 하위 기능을 가진 기능 안에서 처음 열리는 기능. 그 이름을 누르면 여기로 간다. 열리는 기능이 없으면 undefined */
-export function firstOpen(target: MenuCategory | ParentItem): OpenItem | undefined {
-  const nodes: MenuNode[] = target.items;
-  return nodes.flatMap(leaves).find(isOpenItem);
+/** 카테고리 · 하위 기능을 가진 기능 · 하위 사이드바 안에서 처음 열리는 기능. 그 이름을 누르면 여기로 간다. 열리는 기능이 없으면 undefined */
+export function firstOpen(target: MenuCategory | ParentItem | SubMenuItem): OpenItem | undefined {
+  const items = isSub(target) ? flatten(target.sub) : target.items.flatMap(leaves);
+  return items.find(isOpenItem);
 }
 
-/** 지금 주소가 속한 기능과 그 위의 기능 · 카테고리. 상태바의 「본부 › 카테고리 › 기능 › 하위 기능」 경로가 쓴다 */
-export type Trail = { item: OpenItem; parent?: ParentItem; category?: MenuCategory };
+/** 지금 주소가 속한 기능과 그 위의 기능 · 카테고리 · 하위 사이드바. 상태바의 「본부 › 하위 사이드바 › 카테고리 › 기능 › 하위 기능」
+    경로와 사이드바가 쓴다. 하위 사이드바 안의 기능이면 category 는 하위 사이드바 안의 카테고리이고, 바깥 카테고리는 넣지 않는다 */
+export type Trail = { item: OpenItem; parent?: ParentItem; category?: MenuCategory; sub?: SubMenuItem };
 
 export function findTrail(menu: MenuEntry[], pathname: string): Trail | undefined {
-  const inNodes = (nodes: MenuNode[], category?: MenuCategory): Trail | undefined => {
+  const inNodes = (nodes: (MenuNode | SubMenuItem)[], category?: MenuCategory): Trail | undefined => {
     for (const node of nodes) {
-      if (isParent(node)) {
+      if (isSub(node)) {
+        const found = findTrail(node.sub, pathname);
+        if (found) return { ...found, sub: node };
+      } else if (isParent(node)) {
         const item = node.items.find((it): it is OpenItem => isOpenItem(it) && isActive(it, pathname));
         if (item) return { item, parent: node, ...(category && { category }) };
       } else if (isOpenItem(node) && isActive(node, pathname)) {
@@ -76,8 +97,8 @@ export function findTrail(menu: MenuEntry[], pathname: string): Trail | undefine
   return undefined;
 }
 
-/** 카테고리와 하위 기능을 벗겨 화면이 있는 기능만 한 줄로 편다 */
-export function flatten(menu: MenuEntry[]): MenuItem[] {
+/** 카테고리 · 하위 기능 · 하위 사이드바를 벗겨 화면이 있는 기능만 한 줄로 편다 */
+export function flatten(menu: (MenuEntry | SubEntry)[]): MenuItem[] {
   return menu.flatMap((entry) => (isCategory(entry) ? entry.items.flatMap(leaves) : leaves(entry)));
 }
 
@@ -88,26 +109,34 @@ export function flatten(menu: MenuEntry[]): MenuItem[] {
 export function checkMenu(menu: MenuEntry[]): string[] {
   const warnings: string[] = [];
 
-  let categorySeen = false;
-  let strayName: string | null = null;
-  for (const entry of menu) {
-    if (!isCategory(entry)) {
-      if (categorySeen && strayName === null) strayName = entry.name;
-      continue;
+  /* 순서 규칙과 빈 묶음 규칙은 전체 메뉴와 하위 사이드바 안에 같게 적용한다 */
+  const checkList = (list: (MenuEntry | SubEntry)[]) => {
+    let categorySeen = false;
+    let strayName: string | null = null;
+    for (const entry of list) {
+      if (!isCategory(entry)) {
+        if (categorySeen && strayName === null) strayName = entry.name;
+        continue;
+      }
+      categorySeen = true;
+      if (strayName !== null) {
+        warnings.push(`낱개 기능은 카테고리 사이에 끼우지 않는다 — ${strayName}`);
+        strayName = null;
+      }
     }
-    categorySeen = true;
-    if (strayName !== null) {
-      warnings.push(`낱개 기능은 카테고리 사이에 끼우지 않는다 — ${strayName}`);
-      strayName = null;
-    }
-  }
 
-  const nodes = menu.flatMap((entry) => (isCategory(entry) ? entry.items : [entry]));
-  for (const node of nodes) {
-    if (isParent(node) && node.items.length === 0) {
-      warnings.push(`하위 기능이 없는 기능은 낱개 기능으로 적는다 — ${node.name}`);
+    const nodes = list.flatMap((entry) => (isCategory(entry) ? entry.items : [entry]));
+    for (const node of nodes) {
+      if (isParent(node) && node.items.length === 0) {
+        warnings.push(`하위 기능이 없는 기능은 낱개 기능으로 적는다 — ${node.name}`);
+      }
+      if (isSub(node)) {
+        if (node.sub.length === 0) warnings.push(`하위 사이드바에 기능이 없다 — ${node.name}`);
+        checkList(node.sub);
+      }
     }
-  }
+  };
+  checkList(menu);
 
   const seen = new Map<string, string>();
   for (const item of flatten(menu).filter(isOpenItem)) {

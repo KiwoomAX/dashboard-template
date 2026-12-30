@@ -4,8 +4,8 @@
    routes.tsx 가 이 폴더들을 모아 buildMenu 로 메뉴 목록을 만든다. 그래서 기능을 붙일 때
    routes.tsx 를 고치지 않는다. 셸 파일이 아니므로 대시보드에서 고쳐도 된다. */
 import type { ComponentType } from 'react';
-import type { MenuCategory, MenuEntry, MenuItem, MenuNode, ParentItem } from './shell/menu';
-import { isCategory, isParent } from './shell/menu';
+import type { MenuCategory, MenuEntry, MenuItem, MenuNode, ParentItem, SubEntry, SubMenuItem } from './shell/menu';
+import { isCategory, isParent, isSub } from './shell/menu';
 
 /** 기능 폴더의 menu.ts 가 `export default` 로 내보내는 모양 */
 export type FeatureMenu = {
@@ -19,6 +19,10 @@ export type FeatureMenu = {
   cat?: string;
   /** 하위 기능을 가진 기능의 이름. 같은 카테고리(또는 같은 낱개 기능 목록) 안에서 이 이름이 같은 기능끼리 한 기능 아래 하위 기능으로 묶인다. 안 적으면 낱개 기능이다. 첫 화면 기능(path: '/')은 적어도 낱개로 둔다 */
   parent?: string;
+  /** 들어갈 하위 사이드바의 이름. 이름이 같은 기능끼리 한 하위 사이드바에 모이고, 이때 cat 과 parent 는 그 하위 사이드바 안에서 센다.
+      하위 사이드바가 전체 메뉴의 어디에 놓일지는 routes.tsx 의 manualMenu 에 같은 이름으로 적어 정한다. 적지 않으면 낱개 기능처럼 놓인다.
+      안 적으면 전체 메뉴에 놓인다. 첫 화면 기능(path: '/')은 적어도 낱개로 둔다 */
+  sub?: string;
   /** 사이드바 이름 오른쪽에 붙일 짧은 표시. 숫자는 처리할 건이 쌓인 메뉴에만 붙이고, "New" 같은 짧은 글자도 된다. 안 적으면 없다 */
   marker?: string;
 };
@@ -58,6 +62,31 @@ function mergeParents<T extends MenuEntry>(list: T[]): T[] {
 export function buildMenu(features: Record<string, FeatureMenu>, manual: MenuEntry[] = []): MenuEntry[] {
   // 폴더 이름순. 같은 목록이 늘 같은 순서로 나오게 한다
   const byFolder = ([a]: [string, FeatureMenu], [b]: [string, FeatureMenu]) => (a < b ? -1 : a > b ? 1 : 0);
+
+  /* 하위 사이드바에 들어갈 기능을 이름별로 떼어 낸다. 하위 사이드바 안은 같은 규칙으로 따로 만든다.
+     떼어 낸 기능에서 sub 를 지우므로 안에서 다시 하위 사이드바가 생기지 않는다. 그래서 결과를 SubEntry 로 본다 */
+  const subFeatures = new Map<string, Record<string, FeatureMenu>>();
+  const mainFeatures: Record<string, FeatureMenu> = {};
+  for (const [folder, feature] of Object.entries(features).sort(byFolder)) {
+    if (feature.sub === undefined || (feature.path ?? `/${folder}`) === '/') {
+      mainFeatures[folder] = feature;
+      continue;
+    }
+    const { sub, ...rest } = feature;
+    subFeatures.set(sub, { ...(subFeatures.get(sub) ?? {}), [folder]: rest });
+  }
+  const buildSub = (name: string, written: SubEntry[] = []): SubMenuItem => ({
+    name,
+    sub: buildMenu(subFeatures.get(name) ?? {}, written) as SubEntry[],
+  });
+  // 직접 적은 하위 사이드바는 그 자리에서 기능 폴더의 기능과 합친다. 직접 적은 객체는 고치지 않는다
+  const writtenSubs = new Set<string>();
+  const mergeSub = <T extends MenuEntry>(entry: T): T => {
+    if (!isSub(entry)) return entry;
+    writtenSubs.add(entry.name);
+    return (subFeatures.has(entry.name) ? { ...entry, sub: buildSub(entry.name, entry.sub).sub } : entry) as T;
+  };
+  const writtenMenu = manual.map((entry) => (isCategory(entry) ? { ...entry, items: entry.items.map(mergeSub) } : mergeSub(entry)));
   // 기능 하나를 목록에 놓는다. parent 가 있으면 같은 이름의 기능 아래 하위 기능으로 넣는다
   const place = (list: MenuNode[], item: MenuItem, parent?: string) => {
     if (parent === undefined) {
@@ -70,7 +99,7 @@ export function buildMenu(features: Record<string, FeatureMenu>, manual: MenuEnt
   };
   const loose: MenuNode[] = [];
   const byCat = new Map<string, MenuNode[]>();
-  for (const [folder, feature] of Object.entries(features).sort(byFolder)) {
+  for (const [folder, feature] of Object.entries(mainFeatures).sort(byFolder)) {
     const item: MenuItem = { name: feature.name, path: feature.path ?? `/${folder}`, page: feature.page, ...(feature.marker && { marker: feature.marker }) };
     if (feature.cat === undefined) {
       // 첫 화면 기능은 폴더 이름과 상관없이 낱개 기능 중 맨 앞에 둔다
@@ -83,13 +112,16 @@ export function buildMenu(features: Record<string, FeatureMenu>, manual: MenuEnt
     }
   }
 
+  // 직접 적은 자리가 없는 하위 사이드바는 낱개 기능 뒤에 놓는다
+  const looseSubs: SubMenuItem[] = [...subFeatures.keys()].filter((name) => !writtenSubs.has(name)).map((name) => buildSub(name));
+
   const out: MenuEntry[] = [];
   let looseInserted = false;
   const insertLoose = () => {
-    if (!looseInserted) out.push(...loose);
+    if (!looseInserted) out.push(...loose, ...looseSubs);
     looseInserted = true;
   };
-  for (const entry of manual) {
+  for (const entry of writtenMenu) {
     if (isCategory(entry)) {
       insertLoose();
       const extra = byCat.get(entry.cat) ?? [];

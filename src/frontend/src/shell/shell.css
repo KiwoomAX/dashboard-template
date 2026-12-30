@@ -424,6 +424,17 @@ html::-webkit-scrollbar-thumb {
 .nav-group.is-closed .nav-parent {
   display: none;
 }
+/* 하위 사이드바(menu.ts 의 SubMenuItem). 전체 메뉴에서는 한 줄로 두고 오른쪽 화살표로 안에 목록이 있음을 알린다.
+   하위 사이드바를 열면 무리 바로 아래에 「전체 메뉴」 줄을 보조 글자로 두고, 아래 목록과 한 칸 띄운다 */
+.nav-item.is-sub .go {
+  flex: none;
+  color: var(--text-tertiary);
+}
+.nav-item.nav-back {
+  gap: 6px;
+  margin-bottom: 9px;
+  cursor: pointer;
+}
 /* 페이지 절 목록(sections.tsx). 켜진 기능 아래에 한 칸 더 들여 작은 보조 글자로 둔다.
    지금 읽는 절은 면 없이 진한 굵은 글자로만 알린다. 켜진 기능의 면과 겹쳐 보이지 않게 하려는 것이다 */
 .nav-toc {

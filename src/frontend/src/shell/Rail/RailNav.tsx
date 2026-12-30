@@ -1,9 +1,24 @@
 /* 사이드바 기능 목록 — 「본부 기능」 무리 하나에 메뉴 목록을 그린다.
-   지금 보는 항목은 현재 주소와 path 를 맞춰 스스로 켠다. 손으로 적지 않는다. */
-import { ChevronDown, Lock } from 'lucide-react';
+   지금 보는 항목은 현재 주소와 path 를 맞춰 스스로 켠다. 손으로 적지 않는다.
+   하위 사이드바를 여는 기능(SubMenuItem)을 누르면 무리 안을 그 기능의 목록으로 바꾸고, 맨 위에 「전체 메뉴」 줄을 둔다. */
+import { ChevronDown, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { firstOpen, isActive, isCategory, isOpenItem, isParent, type MenuCategory, type MenuItem, type MenuNode } from '../menu';
+import {
+  findTrail,
+  firstOpen,
+  isActive,
+  isCategory,
+  isOpenItem,
+  isParent,
+  isSub,
+  type MenuCategory,
+  type MenuEntry,
+  type MenuItem,
+  type MenuNode,
+  type SubEntry,
+  type SubMenuItem,
+} from '../menu';
 import { useShell } from '../ShellContext';
 import { useRailSections } from '../sections';
 
@@ -69,10 +84,32 @@ function PageToc() {
   );
 }
 
+/* 하위 사이드바를 여는 기능 — 전체 메뉴에서는 한 줄만 그린다. 누르면 그 안에서 처음 열리는 기능으로 가며 하위 목록을 연다.
+   지금 보는 화면이 그 안에 있으면 이 줄을 켠다. 「전체 메뉴」로 돌아와도 어디에 있는지 보인다 */
+function NavSub({ node, onOpen }: { node: SubMenuItem; onOpen: (node: SubMenuItem) => void }) {
+  const { pathname } = useLocation();
+  const first = firstOpen(node);
+  if (!first) {
+    return (
+      <div className="nav-item is-sub is-locked">
+        <span className="nm">{node.name}</span>
+      </div>
+    );
+  }
+  const inside = findTrail([node], pathname) !== undefined;
+  return (
+    <Link to={first.path} className={`nav-item is-sub${inside ? ' is-on' : ''}`} title={node.name} onClick={() => onOpen(node)}>
+      <span className="nm">{node.name}</span>
+      <ChevronRight size={13} className="ic go" />
+    </Link>
+  );
+}
+
 /* 기능 하나 — 낱개 기능이면 NavItem 하나, 하위 기능을 가진 기능이면 머리 줄과 그 아래 한 칸 들여쓴 하위 기능이다.
    머리 줄은 눌리면 처음 열리는 하위 기능으로 가고, 하위 기능이 모두 잠겼으면 눌리지 않는 이름만 둔다 */
-function NavNode({ node }: { node: MenuNode }) {
+function NavNode({ node, onOpen }: { node: MenuNode | SubMenuItem; onOpen: (node: SubMenuItem) => void }) {
   const { pathname } = useLocation();
+  if (isSub(node)) return <NavSub node={node} onOpen={onOpen} />;
   if (!isParent(node)) return <NavItem item={node} />;
 
   const first = firstOpen(node);
@@ -111,9 +148,21 @@ function CategoryLabel({ category }: { category: MenuCategory }) {
 
 export default function RailNav() {
   const { menu, config } = useShell();
+  const { pathname } = useLocation();
   /* 무리 접힘은 저장하지 않는다. 저장하면 한 번 접은 사람에게는 영영 접혀 있고,
      지금 보는 화면이 이 안에 있어 접힌 채로 열면 어디에 있는지가 안 보인다 */
   const [closed, setClosed] = useState(false);
+
+  /* 열린 하위 사이드바. 주소가 바뀌면 새 주소가 든 하위 사이드바(없으면 전체 메뉴)로 맞춘다.
+     「전체 메뉴」를 누르면 주소는 그대로 두고 이 값만 비운다. 화면을 옮기지 않고 다른 메뉴를 고르려는 동작이다 */
+  const trailSub = findTrail(menu, pathname)?.sub;
+  const [seenPath, setSeenPath] = useState(pathname);
+  const [open, setOpen] = useState<SubMenuItem | undefined>(trailSub);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    setOpen(trailSub);
+  }
+  const entries: (MenuEntry | SubEntry)[] = open ? open.sub : menu;
 
   return (
     <nav className="rail-nav" aria-label={`${unitOf(config.org)} 기능`}>
@@ -122,18 +171,24 @@ export default function RailNav() {
           <span className="txt">{unitOf(config.org)} 기능</span>
           <ChevronDown size={11} className="ic cv" />
         </button>
-        {menu.map((entry, i) =>
+        {open && (
+          <button className="nav-item nav-back" type="button" title="전체 메뉴로 돌아가기" onClick={() => setOpen(undefined)}>
+            <ChevronLeft size={13} className="ic" />
+            <span className="nm">전체 메뉴</span>
+          </button>
+        )}
+        {entries.map((entry, i) =>
           isCategory(entry) ? (
             <div className="nav-sub-wrap" key={`cat-${i}`}>
               <CategoryLabel category={entry} />
               <div className="nav-sub">
                 {entry.items.map((item, j) => (
-                  <NavNode node={item} key={`${i}-${j}`} />
+                  <NavNode node={item} key={`${i}-${j}`} onOpen={setOpen} />
                 ))}
               </div>
             </div>
           ) : (
-            <NavNode node={entry} key={`item-${i}`} />
+            <NavNode node={entry} key={`item-${i}`} onOpen={setOpen} />
           ),
         )}
       </div>
