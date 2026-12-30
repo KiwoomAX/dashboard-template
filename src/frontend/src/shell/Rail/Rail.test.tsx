@@ -305,6 +305,20 @@ describe('하위 사이드바', () => {
     expect(back()).toBeInTheDocument();
   });
 
+  test('Ctrl 을 누른 채 하위 사이드바 항목을 누르면 이 탭의 사이드바를 바꾸지 않는다', () => {
+    const { container } = renderShell({ path: '/ask', menu });
+    fireEvent.click(within(nav(container)).getByRole('link', { name: '기본 인프라 · 전사 도구' }), { ctrlKey: true });
+    expect(screen.queryByRole('button', { name: '전체 메뉴' })).toBeNull();
+  });
+
+  test('안의 기능이 모두 잠긴 하위 사이드바는 링크가 아니고 잠긴 이유를 툴팁에 붙인다', () => {
+    const { container } = renderShell({ path: '/ask', menu: [menu[0], { name: '잠긴 도구', sub: [{ name: '비공개', locked: true }] }] });
+    expect(within(nav(container)).queryByRole('link', { name: '잠긴 도구' })).toBeNull();
+    const row = within(nav(container)).getByText('잠긴 도구').closest('.nav-item');
+    expect(row).toHaveClass('is-locked');
+    expect(row).toHaveAttribute('title', expect.stringContaining('접근 권한이 없습니다'));
+  });
+
   test('하위 사이드바 밖의 화면으로 옮기면 전체 메뉴를 그린다', () => {
     const { container } = renderShell({ path: '/env', menu });
     fireEvent.click(back());

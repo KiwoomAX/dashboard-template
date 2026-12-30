@@ -86,7 +86,9 @@ export function buildMenu(features: Record<string, FeatureMenu>, manual: MenuEnt
     writtenSubs.add(entry.name);
     return (subFeatures.has(entry.name) ? { ...entry, sub: buildSub(entry.name, entry.sub).sub } : entry) as T;
   };
-  const writtenMenu = manual.map((entry) => (isCategory(entry) ? { ...entry, items: entry.items.map(mergeSub) } : mergeSub(entry)));
+  const writtenMenu = manual.map((entry) =>
+    isCategory(entry) ? (entry.items.some(isSub) ? { ...entry, items: entry.items.map(mergeSub) } : entry) : mergeSub(entry),
+  );
   // 기능 하나를 목록에 놓는다. parent 가 있으면 같은 이름의 기능 아래 하위 기능으로 넣는다
   const place = (list: MenuNode[], item: MenuItem, parent?: string) => {
     if (parent === undefined) {
