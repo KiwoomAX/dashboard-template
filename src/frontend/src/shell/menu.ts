@@ -29,7 +29,7 @@ export type SubEntry = MenuNode | SubCategory;
 
 /** 하위 사이드바를 여는 기능 — 자기 화면은 없고, 누르면 사이드바가 sub 의 목록으로 바뀌며 그 안에서 처음 열리는
     기능으로 간다. 하위 사이드바 맨 위의 「전체 메뉴」를 누르면 사이드바만 전체 메뉴로 돌아가고 화면은 그대로다.
-    기능이 많아 전체 메뉴가 길어질 때만 쓴다. 하위 사이드바 안에 하위 사이드바를 또 두지 않는다 */
+    기능이 많거나 성격이 달라 전체 메뉴와 나눠 보이고 싶을 때 쓴다. 하위 사이드바 안에 하위 사이드바를 또 두지 않는다 */
 export type SubMenuItem = { name: string; sub: SubEntry[]; items?: never; locked?: never; path?: never; page?: never };
 
 /** 기능 몇 개를 묶는 소제목. 안에는 기능이 온다 — 카테고리는 한 단만 묶는다 */
