@@ -161,20 +161,24 @@ function findSub(menu: MenuEntry[], name: string): SubMenuItem | undefined {
 
 export default function RailNav() {
   const { menu, config } = useShell();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   /* 무리 접힘은 저장하지 않는다. 저장하면 한 번 접은 사람에게는 영영 접혀 있고,
      지금 보는 화면이 이 안에 있어 접힌 채로 열면 어디에 있는지가 안 보인다 */
   const [closed, setClosed] = useState(false);
 
   /* 열린 하위 사이드바. 주소가 바뀌면 새 주소가 든 하위 사이드바(없으면 전체 메뉴)로 맞춘다.
      「전체 메뉴」를 누르면 주소는 그대로 두고 이 값만 비운다. 화면을 옮기지 않고 다른 메뉴를 고르려는 동작이다.
+     지금 화면으로 가는 링크를 눌러 주소가 그대로인 이동도 다시 맞춘다. 페이지가 주소의 검색 조건이나 # 뒤만 바꾸는
+     이동(필터 · 탭)은 메뉴를 고른 것이 아니므로 맞추지 않는다.
      열린 하위 사이드바는 이름으로 들고, 그릴 때마다 지금 메뉴에서 다시 찾는다. 메뉴가 바뀌어도 옛 목록을 그리지 않는다 */
   const trailSub = findTrail(menu, pathname)?.sub?.name;
-  const [seenPath, setSeenPath] = useState(pathname);
+  const where = pathname + location.search + location.hash;
+  const [seen, setSeen] = useState({ key: location.key, pathname, where });
   const [openName, setOpenName] = useState<string | undefined>(trailSub);
-  if (seenPath !== pathname) {
-    setSeenPath(pathname);
-    setOpenName(trailSub);
+  if (seen.key !== location.key) {
+    setSeen({ key: location.key, pathname, where });
+    if (seen.pathname !== pathname || seen.where === where) setOpenName(trailSub);
   }
   const open = openName === undefined ? undefined : findSub(menu, openName);
   const openSub = (node: SubMenuItem) => setOpenName(node.name);

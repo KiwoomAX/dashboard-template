@@ -138,6 +138,14 @@ export function checkMenu(menu: MenuEntry[]): string[] {
   };
   checkList(menu);
 
+  /* 하위 사이드바는 이름으로 찾아 여닫으므로 이름이 같으면 뒤의 것을 열 수 없다 */
+  const subNames = new Set<string>();
+  for (const node of menu.flatMap((entry) => (isCategory(entry) ? entry.items : [entry]))) {
+    if (!isSub(node)) continue;
+    if (subNames.has(node.name)) warnings.push(`하위 사이드바 이름은 달라야 한다 — ${node.name}`);
+    subNames.add(node.name);
+  }
+
   const seen = new Map<string, string>();
   for (const item of flatten(menu).filter(isOpenItem)) {
     const first = seen.get(item.path);

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useNavigate } from 'react-router-dom';
 import { RAIL_KEY, THEME_KEY } from '../prefs';
 import { Page, renderShell } from '../testing';
 import DashboardLayout from '../DashboardLayout';
@@ -303,6 +304,31 @@ describe('하위 사이드바', () => {
     fireEvent.click(back());
     fireEvent.click(within(nav(container)).getByRole('link', { name: '기본 인프라 · 전사 도구' }));
     expect(back()).toBeInTheDocument();
+  });
+
+  test('전체 메뉴로 돌아간 뒤 지금 화면으로 가는 상태바 경로를 누르면 하위 목록을 다시 그린다', () => {
+    const { container } = renderShell({ path: '/winus', menu });
+    fireEvent.click(back());
+    fireEvent.click(container.querySelector('.topbar a.crumb') as HTMLElement);
+    expect(back()).toBeInTheDocument();
+  });
+
+  test('전체 메뉴로 돌아간 뒤 페이지가 주소의 검색 조건만 바꾸면 사이드바를 그대로 둔다', () => {
+    const Filter = () => {
+      const navigate = useNavigate();
+      return (
+        <DashboardLayout title="필터 화면">
+          <button type="button" onClick={() => navigate('?tab=2')}>
+            탭 바꾸기
+          </button>
+        </DashboardLayout>
+      );
+    };
+    const withFilter: MenuEntry[] = [menu[0], { name: '도구', sub: [{ name: '필터 화면', path: '/filter', page: Filter }] }];
+    renderShell({ path: '/filter', menu: withFilter });
+    fireEvent.click(back());
+    fireEvent.click(screen.getByRole('button', { name: '탭 바꾸기' }));
+    expect(screen.queryByRole('button', { name: '전체 메뉴' })).toBeNull();
   });
 
   test('Ctrl 을 누른 채 하위 사이드바 항목을 누르면 이 탭의 사이드바를 바꾸지 않는다', () => {

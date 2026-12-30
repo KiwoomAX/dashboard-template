@@ -68,8 +68,14 @@ export function buildMenu(features: Record<string, FeatureMenu>, manual: MenuEnt
   const subFeatures = new Map<string, Record<string, FeatureMenu>>();
   const mainFeatures: Record<string, FeatureMenu> = {};
   for (const [folder, feature] of Object.entries(features).sort(byFolder)) {
-    if (feature.sub === undefined || (feature.path ?? `/${folder}`) === '/') {
+    if (feature.sub === undefined) {
       mainFeatures[folder] = feature;
+      continue;
+    }
+    // 첫 화면 기능은 하위 사이드바 안의 cat · parent 도 함께 버리고 낱개로 둔다. 남기면 전체 메뉴에 같은 이름의 카테고리가 생긴다
+    if ((feature.path ?? `/${folder}`) === '/') {
+      const { sub: _sub, cat: _cat, parent: _parent, ...home } = feature;
+      mainFeatures[folder] = home;
       continue;
     }
     const { sub, ...rest } = feature;

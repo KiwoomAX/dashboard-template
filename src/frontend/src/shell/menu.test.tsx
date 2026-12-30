@@ -163,6 +163,12 @@ describe('하위 사이드바를 여는 기능', () => {
     expect(checkMenu(menu)).toEqual([]);
   });
 
+  test('이름이 같은 하위 사이드바가 둘이면 알린다 — 카테고리 안에 둔 것도 센다', () => {
+    const a: MenuEntry = { name: '도구', sub: [winus] };
+    const b: MenuEntry = { name: '도구', sub: [build] };
+    expect(checkMenu([a, { cat: '기타', items: [b] }])).toEqual(['하위 사이드바 이름은 달라야 한다 — 도구']);
+  });
+
   test('기능이 없는 하위 사이드바와 그 안의 규칙 위반도 알린다', () => {
     expect(checkMenu([{ name: '빈 도구', sub: [] }])).toEqual(['하위 사이드바에 기능이 없다 — 빈 도구']);
     const stray: MenuEntry = { name: '도구', sub: [{ cat: '기본', items: [winus] }, env, { cat: '전사', items: [build] }] };

@@ -265,6 +265,14 @@ describe('buildMenu — 하위 사이드바', () => {
     expect(tools.sub).toHaveLength(1);
   });
 
+  test("첫 화면 기능에 sub 와 함께 cat · parent 를 적어도 전체 메뉴의 카테고리에 넣지 않고 낱개로 맨 앞에 둔다", () => {
+    const menu = buildMenu({ home: feature('홈', { path: '/', sub: TOOLS, cat: '기본 인프라', parent: '묶음' }), winus: feature('WINUS', { sub: TOOLS }) });
+    expect(menu).toEqual([
+      { name: '홈', path: '/', page: P },
+      { name: TOOLS, sub: [{ name: 'WINUS', path: '/winus', page: P }] },
+    ]);
+  });
+
   test("첫 화면(path: '/') 기능은 sub 를 적어도 낱개로 맨 앞에 온다", () => {
     const menu = buildMenu({ home: feature('홈', { path: '/', sub: TOOLS }), winus: feature('WINUS', { sub: TOOLS }) });
     expect(menu).toEqual([
